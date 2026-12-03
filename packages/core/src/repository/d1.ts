@@ -109,13 +109,16 @@ export async function listD1HouseholdIds(db: D1Like): Promise<string[]> {
 }
 
 /**
- * The households the daily job has not finished for `day` (a YYYY-MM-DD date), in key order, at most `limit`. A household
- * with a record and no row in `daily_runs` for that day is still to do. Uses the table made by migration 0003.
+ * The households the daily job has not finished for `day` (a YYYY-MM-DD date), at most `limit`: never run first, then the
+ * one that went longest without a run, then key order. So when there are more households than a day has room for, the
+ * ones left over today come first tomorrow, instead of the last keys never being reached. `daily_runs` (migration 0003)
+ * holds one row per household with its last day.
+ * shortcut: sorts every household still to do on each run, fine for thousands, add an index on day beyond that.
  */
 export async function nextD1HouseholdIds(db: D1Like, day: string, limit: number): Promise<string[]> {
   const res = await db
     .prepare(
-      "SELECT i.pk AS pk FROM items i LEFT JOIN daily_runs d ON d.pk = i.pk AND d.day = ? WHERE i.sk = 'HOUSEHOLD' AND d.pk IS NULL ORDER BY i.pk LIMIT ?",
+      "SELECT i.pk AS pk FROM items i LEFT JOIN daily_runs d ON d.pk = i.pk WHERE i.sk = 'HOUSEHOLD' AND (d.day IS NULL OR d.day < ?) ORDER BY COALESCE(d.day, ''), i.pk LIMIT ?",
     )
     .bind(day, limit)
     .all();

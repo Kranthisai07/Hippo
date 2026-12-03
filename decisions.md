@@ -2,6 +2,12 @@
 
 No decisions log exists on main (MEMORY.md is only in old worktrees), so this file starts one. Tagged `+claude`.
 
+## 2026-12-03: the daily job no longer starves the last households (+claude)
+- **Found by Codex on PR 31 (real):** `nextD1HouseholdIds` took the households with no `daily_runs` row for today in key order, so with more households than a day has room for (96 at the default batch of 1 every 15 minutes) the same first keys were served every day and the last keys were never reached.
+- **What:** `packages/core/src/repository/d1.ts` joins `daily_runs` on the household only (it holds one row per household with its last day) and offers those never run or last run before today, ordered by last run day (never run first), then key. The ones left over today come first tomorrow. Done for today is still not offered again today.
+- **Why this over the alternatives:** a rotating offset or random order needs new state or gives no guarantee; ordering by the last run day uses the table already there, needs no migration, and guarantees every household is reached within ceil(households / capacity) days. Cost: the query sorts the households still to do on each run, fine for thousands (noted in the code, add an index on day beyond that).
+- **Checked:** new test (5 households, 2 a day, 3 days: every household served; failed before the fix); core `repository.d1` 286 and edge 166 tests; prettier. One existing expectation in `apps/edge/test/dailySlices.test.ts` changed on purpose: a never run household now comes before the others. **Not checked:** the query plan on real D1 at scale, and a cron run on Cloudflare.
+
 ## 2026-10-31: extension logo and popup redesign (+claude)
 
 - **Logo:** `apps/web/public/favicon.svg` is the only logo asset in the repo, so the extension uses it. PNG icons (16, 32, 48, 128) were drawn from its geometry with PIL at 16x supersampling, because no SVG rasterizer is installed and adding one for a one-off was not worth a new dependency. The SVG is copied to `public/icons/logo.svg` for the popup header. Its teal (#2f5d62) differs slightly from the web accent (#0b6b61); the logo is left as is.

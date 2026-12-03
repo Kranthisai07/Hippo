@@ -109,7 +109,8 @@ describe("the list of households still to do", () => {
     await w.seed();
     await markD1HouseholdsDone(w.db, ["hh_01", "hh_03"], "2026-10-21");
     expect(await nextD1HouseholdIds(w.db, "2026-10-21", 10)).toEqual(["hh_02"]);
-    expect(await nextD1HouseholdIds(w.db, "2026-10-22", 10)).toEqual(["hh_01", "hh_02", "hh_03"]);
+    // The one never run (hh_02) goes first, then the others in key order.
+    expect(await nextD1HouseholdIds(w.db, "2026-10-22", 10)).toEqual(["hh_02", "hh_01", "hh_03"]);
   });
 
   it("respects the limit, ignores things that are not households, and handles ids with the key separator", async () => {
