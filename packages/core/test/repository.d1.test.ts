@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createD1ItemClient, createD1Repository, listD1HouseholdIds, nextD1HouseholdIds } from "../src/repository/d1";
+import {
+  createD1ItemClient,
+  createD1Repository,
+  listD1HouseholdIds,
+  markD1HouseholdsDone,
+  nextD1HouseholdIds,
+} from "../src/repository/d1";
 import type { Item } from "../src/repository/items";
 import { createSqliteD1 } from "./d1.sqlite";
 import { runRepositorySuite } from "./repository.suite";
@@ -149,6 +155,24 @@ describe("listing households for the daily job", () => {
       detail: string;
     }[];
     expect(plan.map((p) => p.detail).join(" | ")).toContain("items_households");
+  });
+
+  it("does not starve late households when there are more than a day's capacity: the one waiting longest goes first", async () => {
+    const db = createSqliteD1();
+    const repo = createD1Repository(db);
+    const ids = Array.from({ length: 5 }, (_, i) => `hh_${i}`);
+    for (const id of ids) await repo.putHousehold(id, hh(id));
+    // Capacity is 2 a day for 5 households. Each day the job takes what the query offers and marks it done.
+    const served = new Set<string>();
+    for (const day of ["2026-10-21", "2026-10-22", "2026-10-23"]) {
+      const batch = await nextD1HouseholdIds(db, day, 2);
+      expect(batch).toHaveLength(2);
+      batch.forEach((b) => served.add(b));
+      await markD1HouseholdsDone(db, batch, day);
+      // Done for today means not offered again today.
+      expect(await nextD1HouseholdIds(db, day, 5)).not.toEqual(expect.arrayContaining(batch));
+    }
+    expect([...served].sort()).toEqual(ids);
   });
 
   it("is empty before anyone signs in", async () => {
